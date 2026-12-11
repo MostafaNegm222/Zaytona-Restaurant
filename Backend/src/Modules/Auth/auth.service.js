@@ -3,7 +3,7 @@ import {
   roleType,
   UserModel,
 } from "../../DB/Models/user.model.js";
-import { emailEmitter } from "../../utils/email/email.event.js";
+import { emitAndWait } from "../../utils/email/email.event.js";
 import { compareHash, hash } from "../../utils/hashing/hash.js";
 import { generateToken, verifyToken } from "../../utils/token/token.js";
 import { OAuth2Client } from "google-auth-library";
@@ -28,11 +28,20 @@ export const register = async (req, res, next) => {
     },
   });
 
-  emailEmitter.emit("sendEmail", email, userName);
+  let emailSent = true;
+  try {
+    await emitAndWait("sendEmail", email, userName);
+  } catch (error) {
+    emailSent = false;
+    console.error("Activation email failed", error.message);
+  }
 
   return res.status(201).json({
     success: true,
-    message: "User Created And Email Sent successfully!",
+    emailSent,
+    message: emailSent
+      ? "User Created And Email Sent successfully!"
+      : "User created but the activation email could not be sent",
   });
 };
 
@@ -162,11 +171,20 @@ export const forgetPassword = async (req, res, next) => {
   if (!user) return next(new Error("User not found", { cause: 404 }));
 
   // send email code
-  emailEmitter.emit("forgetPassword", email, user.userName);
+  let emailSent = true;
+  try {
+    await emitAndWait("forgetPassword", email, user.userName);
+  } catch (error) {
+    emailSent = false;
+    console.error("Reset email failed", error.message);
+  }
 
   return res.status(200).json({
     success: true,
-    message: "Email sent successfully!",
+    emailSent,
+    message: emailSent
+      ? "Email sent successfully!"
+      : "Could not send the reset email",
   });
 };
 
