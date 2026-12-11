@@ -9,6 +9,7 @@ import cartRouter from "./Modules/Cart/cart.controller.js";
 import checkOutRouter from "./Modules/CheckOut/checkOut.controller.js";
 
 import morgan from "morgan";
+import mongoose from "mongoose";
 import connectDB from "./DB/connection.js";
 import {
   globalErrorHandler,
@@ -16,18 +17,48 @@ import {
 } from "./utils/error handling/asyncHandler.js";
 import cors from "cors";
 
+const defaultOrigins = [
+  "https://zaytona-restaurant.vercel.app",
+  "http://localhost:3000",
+  "http://localhost:8000",
+];
+
+const allowedOrigins = (process.env.CORS_ORIGINS || defaultOrigins.join(","))
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+// Vercel preview deployments of the site use generated hostnames.
+const isSiteOrigin = (origin) =>
+  allowedOrigins.includes(origin) ||
+  /^https:\/\/zaytona[a-z0-9-]*\.vercel\.app$/.test(origin);
+
 const bootstarp = async (app, express) => {
   let corsOptions = {
-    origin: "*",
+    origin: (origin, callback) => {
+      // Requests without an Origin header (curl, server-to-server) are allowed.
+      if (!origin || isSiteOrigin(origin)) return callback(null, true);
+      return callback(null, false);
+    },
+    credentials: true,
     optionsSuccessStatus: 200,
   };
   app.use(cors(corsOptions));
+  app.options("*", cors(corsOptions));
+
   await connectDB();
 
   app.use(morgan("dev"));
   app.use(express.json());
 
   app.get("/", (req, res) => res.json("Hello From Zaytouna Restaurant😊❤!"));
+
+  app.get("/health", (req, res) =>
+    res.json({
+      success: true,
+      db: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+    })
+  );
 
   app.use("/auth", authRouter);
   app.use("/menu", menuRouter);
